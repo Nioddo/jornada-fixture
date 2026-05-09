@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Torneo de Fútbol 2026</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+    * { font-family: 'Inter', sans-serif; }
+    body { background-color: #0f172a; color: #e2e8f0; }
+    .nav-btn { transition: all 0.2s; }
+    .nav-btn.active { background-color: #22c55e; color: #0f172a; }
+    .card { background: #1e293b; border: 1px solid #334155; }
+    .card-header { background: #0f172a; }
+    .score-input { background: #0f172a; border: 1px solid #475569; color: #e2e8f0; width: 2.5rem; text-align: center; border-radius: 0.375rem; padding: 0.25rem; font-size: 1rem; font-weight: 700; }
+    .score-input:focus { outline: none; border-color: #22c55e; }
+    .bracket-line { border-color: #334155; }
+    .zone-a { border-left: 3px solid #3b82f6; }
+    .zone-b { border-left: 3px solid #f59e0b; }
+    .zone-c { border-left: 3px solid #ec4899; }
+    .qualified-1 { background: rgba(34,197,94,0.15); }
+    .qualified-2 { background: rgba(234,179,8,0.15); }
+    .bracket-box { background: #1e293b; border: 1px solid #334155; border-radius: 0.5rem; padding: 0.4rem 0.75rem; min-width: 130px; font-size: 0.75rem; font-weight: 600; transition: background 0.3s; }
+    .bracket-box.winner { border-color: #22c55e; background: rgba(34,197,94,0.1); }
+    .bracket-connector { width: 1.5rem; border-top: 2px solid #334155; }
+    .bracket-vert { border-right: 2px solid #334155; }
+    .tab-section { display: none; }
+    .tab-section.active { display: block; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #1e293b; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+    .match-saved { border-color: #22c55e !important; }
+    .team-highlight { color: #22c55e; font-weight: 700; }
+    .phase-label { font-size: 0.65rem; letter-spacing: 0.1em; text-transform: uppercase; color: #64748b; margin-bottom: 0.25rem; }
+  </style>
+</head>
+<body class="min-h-screen">
+
+<!-- HEADER -->
+<header class="sticky top-0 z-50 bg-slate-900 border-b border-slate-700 shadow-xl">
+  <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between">
+    <div class="flex items-center gap-2">
+      <span class="text-2xl">⚽</span>
+      <div>
+        <h1 class="text-base font-black text-white leading-tight">TORNEO 2026</h1>
+        <p class="text-xs text-slate-400">Gestión de Fixture</p>
+      </div>
+    </div>
+    <span id="clock" class="text-xs text-slate-400 font-mono"></span>
+  </div>
+  <!-- NAV -->
+  <nav class="max-w-5xl mx-auto px-4 pb-2 flex gap-2 overflow-x-auto">
+    <button class="nav-btn active text-xs font-semibold px-3 py-1.5 rounded-full border border-slate-600 whitespace-nowrap" onclick="showTab('cronograma')">📅 Cronograma</button>
+    <button class="nav-btn text-xs font-semibold px-3 py-1.5 rounded-full border border-slate-600 whitespace-nowrap" onclick="showTab('posiciones')">📊 Posiciones</button>
+    <button class="nav-btn text-xs font-semibold px-3 py-1.5 rounded-full border border-slate-600 whitespace-nowrap" onclick="showTab('fases')">🏆 Fases Finales</button>
+  </nav>
+</header>
+
+<main class="max-w-5xl mx-auto px-4 py-6">
+
+  <!-- ========== CRONOGRAMA ========== -->
+  <section id="tab-cronograma" class="tab-section active">
+    <h2 class="text-xl font-black text-white mb-4">📅 Cronograma de Partidos</h2>
+    <div id="schedule-container" class="space-y-6"></div>
+  </section>
+
+  <!-- ========== POSICIONES ========== -->
+  <section id="tab-posiciones" class="tab-section">
+    <h2 class="text-xl font-black text-white mb-4">📊 Tablas de Posiciones</h2>
+    <div class="space-y-6">
+      <div id="table-zona-a"></div>
+      <div id="table-zona-b"></div>
+      <div id="table-zona-c"></div>
+    </div>
+    <div id="qualified-banner" class="mt-6 card rounded-xl p-4 hidden">
+      <h3 class="text-sm font-bold text-green-400 mb-3">🏅 Clasificados a Fases Finales</h3>
+      <div id="qualified-list" class="grid grid-cols-2 gap-2 text-sm"></div>
+    </div>
+  </section>
+
+  <!-- ========== FASES FINALES ========== -->
+  <section id="tab-fases" class="tab-section">
+    <h2 class="text-xl font-black text-white mb-4">🏆 Fases Finales</h2>
+    <div id="bracket-container" class="overflow-x-auto pb-4"></div>
+  </section>
+
+</main>
+
+<script>
+// =============================================
+// DATA MODEL
+// =============================================
+const ZONES = {
+  A: { name: 'Zona A', color: 'blue', teams: ['La mastur', '67 Maquinas', 'El suplantaso', 'Milanesa'] },
+  B: { name: 'Zona B', color: 'amber', teams: ['Los Secanucas', 'Los Sumatorias', 'Angry Kirk', 'Planeta Thcia'] },
+  C: { name: 'Zona C', color: 'pink', teams: ['La changuita', 'Los +capitos', 'Palangana'] },
+};
+
+// Round-robin schedule per zone (all combos), then semis/final
+// Slots: 08:00-13:00, Cancha 1 & 2
+// We'll auto-generate round-robin and assign time slots
+function generateRoundRobin(teams) {
+  const matches = [];
+  for (let i = 0; i < teams.length; i++)
+    for (let j = i + 1; j < teams.length; j++)
+      matches.push([teams[i], teams[j]]);
+  return matches;
+}
+
+const TIME_SLOTS = ['08:00','08:45','09:30','10:15','11:00','11:45','12:30'];
+const CANCHA = ['Cancha 1', 'Cancha 2'];
+
+function buildFixture() {
+  const allMatches = [];
+  let slotIdx = 0;
+  // Zone matches
+  ['A','B','C'].forEach(z => {
+    const pairs = generateRoundRobin(ZONES[z].teams);
+    pairs.forEach(([h,a]) => {
+      allMatches.push({
+        id: `${h}_vs_${a}`,
+        zone: z,
+        home: h,
+        away: a,
+        time: TIME_SLOTS[slotIdx % TIME_SLOTS.length],
+        cancha: CANCHA[slotIdx % 2],
+        phase: 'group',
+      });
+      slotIdx++;
+    });
+  });
+  return allMatches;
+}
+
+const FIXTURE = buildFixture();
+
+// Phase final matches (semi1, semi2, final, 3rd)
+const PHASE_MATCHES = [
+  { id: 'semi1', label: 'Semifinal 1', home: null, away: null, time: '12:00', cancha: 'Cancha 1', phase: 'semi' },
+  { id: 'semi2', label: 'Semifinal 2', home: null, away: null, time: '12:00', cancha: 'Cancha 2', phase: 'semi' },
+  { id: 'final', label: 'Gran Final', home: null, away: null, time: '13:00', cancha: 'Cancha 1', phase: 'final' },
+  { id: '3rd',   label: '3er Puesto', home: null, away: null, time: '13:00', cancha: 'Cancha 2', phase: 'final' },
+];
+
+// =============================================
+// STORAGE
+// =============================================
+function loadResults() {
+  return JSON.parse(localStorage.getItem('torneo_results') || '{}');
+}
+function saveResult(id, homeGoals, awayGoals) {
+  const r = loadResults();
+  r[id] = { home: homeGoals, away: awayGoals };
+  localStorage.setItem('torneo_results', JSON.stringify(r));
+}
+function loadPhaseTeams() {
+  return JSON.parse(localStorage.getItem('torneo_phase_teams') || '{}');
+}
+function savePhaseTeams(obj) {
+  localStorage.setItem('torneo_phase_teams', JSON.stringify(obj));
+}
+function loadPhaseResults() {
+  return JSON.parse(localStorage.getItem('torneo_phase_results') || '{}');
+}
+function savePhaseResult(id, homeGoals, awayGoals) {
+  const r = loadPhaseResults();
+  r[id] = { home: homeGoals, away: awayGoals };
+  localStorage.setItem('torneo_phase_results', JSON.stringify(r));
+}
+
+// =============================================
+// STANDINGS CALC
+// =============================================
+function calcStandings(zone) {
+  const results = loadResults();
+  const teams = ZONES[zone].teams;
+  const stats = {};
+  teams.forEach(t => stats[t] = { pj:0, pg:0, pe:0, pp:0, gf:0, gc:0, dg:0, pts:0 });
+
+  FIXTURE.filter(m => m.zone === zone).forEach(m => {
+    const r = results[m.id];
+    if (r === undefined || r.home === '' || r.away === '') return;
+    const hg = parseInt(r.home), ag = parseInt(r.away);
+    if (isNaN(hg) || isNaN(ag)) return;
+    stats[m.home].pj++; stats[m.away].pj++;
+    stats[m.home].gf += hg; stats[m.home].gc += ag; stats[m.home].dg += hg - ag;
+    stats[m.away].gf += ag; stats[m.away].gc += hg; stats[m.away].dg += ag - hg;
+    if (hg > ag) { stats[m.home].pg++; stats[m.home].pts+=3; stats[m.away].pp++; }
+    else if (ag > hg) { stats[m.away].pg++; stats[m.away].pts+=3; stats[m.home].pp++; }
+    else { stats[m.home].pe++; stats[m.home].pts++; stats[m.away].pe++; stats[m.away].pts++; }
+  });
+
+  return Object.entries(stats)
+    .map(([name, s]) => ({ name, ...s }))
+    .sort((a,b) => b.pts-a.pts || b.dg-a.dg || b.gf-a.gf || a.name.localeCompare(b.name));
+}
+
+function getQualified() {
+  const winners = ['A','B','C'].map(z => calcStandings(z)[0]);
+  // Best 2nd among A and B
+  const secondA = calcStandings('A')[1];
+  const secondB = calcStandings('B')[1];
+  let best2nd = null;
+  if (secondA && secondB) {
+    const a = secondA, b = secondB;
+    if (b.pts > a.pts || (b.pts===a.pts && b.dg>a.dg) || (b.pts===a.pts && b.dg===a.dg && b.gf>a.gf)) best2nd = b;
+    else best2nd = a;
+  } else if (secondA) best2nd = secondA;
+  else if (secondB) best2nd = secondB;
+
+  return { winners, best2nd };
+}
+
+// =============================================
+// RENDER SCHEDULE
+// =============================================
+function renderSchedule() {
+  const results = loadResults();
+  const phaseResults = loadPhaseResults();
+  const phaseTeams = loadPhaseTeams();
+
+  // Group by time+cancha
+  const blocks = {};
+  FIXTURE.forEach(m => {
+    const key = m.time;
+    if (!blocks[key]) blocks[key] = [];
+    blocks[key].push(m);
+  });
+
+  const container = document.getElementById('schedule-container');
+  let html = '';
+
+  Object.entries(blocks).sort((a,b) => a[0].localeCompare(b[0])).forEach(([time, matches]) => {
+    html += `<div class="card rounded-xl overflow-hidden">
+      <div class="card-header px-4 py-2 flex items-center gap-2">
+        <span class="text-green-400 font-black text-sm">🕐 ${time}</span>
+      </div>
+      <div class="grid md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-slate-700">`;
+
+    // Sort by cancha
+    matches.sort((a,b) => a.cancha.localeCompare(b.cancha)).forEach(m => {
+      const r = results[m.id] || { home: '', away: '' };
+      const saved = r.home !== '' && r.away !== '';
+      const zoneColors = { A:'blue', B:'amber', C:'pink' };
+      const zc = zoneColors[m.zone];
+      html += `
+        <div class="p-4 ${saved ? 'match-saved' : ''}">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs text-slate-400 font-semibold">${m.cancha}</span>
+            <span class="text-xs px-2 py-0.5 rounded-full font-bold bg-${zc}-900 text-${zc}-300">Zona ${m.zone}</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="flex-1 text-right text-sm font-semibold text-white truncate">${m.home}</span>
+            <input type="number" min="0" max="99" class="score-input" id="h_${m.id}" value="${r.home}" placeholder="0">
+            <span class="text-slate-500 font-bold text-xs">VS</span>
+            <input type="number" min="0" max="99" class="score-input" id="a_${m.id}" value="${r.away}" placeholder="0">
+            <span class="flex-1 text-left text-sm font-semibold text-white truncate">${m.away}</span>
+          </div>
+          <div class="mt-2 flex justify-center">
+            <button onclick="saveMatchResult('${m.id}')" class="text-xs bg-green-600 hover:bg-green-500 text-white font-bold px-4 py-1 rounded-full transition-colors">Guardar</button>
+          </div>
+          ${saved ? `<p class="text-center text-xs text-green-400 mt-1">✓ Guardado</p>` : ''}
+        </div>`;
+    });
+
+    html += `</div></div>`;
+  });
+
+  // PHASE MATCHES SECTION
+  html += `<div class="card rounded-xl overflow-hidden mt-4">
+    <div class="card-header px-4 py-2"><span class="text-yellow-400 font-black text-sm">🏆 Fases Finales</span></div>
+    <div class="grid md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-slate-700">`;
+
+  PHASE_MATCHES.forEach(m => {
+    const teams = phaseTeams;
+    const homeTeam = teams[m.id+'_home'] || '?';
+    const awayTeam = teams[m.id+'_away'] || '?';
+    const r = phaseResults[m.id] || { home: '', away: '' };
+    const saved = r.home !== '' && r.away !== '';
+    html += `
+      <div class="p-4 ${saved ? 'match-saved' : ''}">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs text-slate-400 font-semibold">${m.cancha} · ${m.time}</span>
+          <span class="text-xs px-2 py-0.5 rounded-full font-bold bg-yellow-900 text-yellow-300">${m.label}</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="flex-1 text-right text-sm font-semibold text-white truncate">${homeTeam}</span>
+          <input type="number" min="0" max="99" class="score-input" id="h_${m.id}" value="${r.home}" placeholder="0">
+          <span class="text-slate-500 font-bold text-xs">VS</span>
+          <input type="number" min="0" max="99" class="score-input" id="a_${m.id}" value="${r.away}" placeholder="0">
+          <span class="flex-1 text-left text-sm font-semibold text-white truncate">${awayTeam}</span>
+        </div>
+        <div class="mt-2 flex justify-center">
+          <button onclick="savePhaseMatchResult('${m.id}')" class="text-xs bg-yellow-600 hover:bg-yellow-500 text-white font-bold px-4 py-1 rounded-full transition-colors">Guardar</button>
+        </div>
+        ${saved ? `<p class="text-center text-xs text-green-400 mt-1">✓ Guardado</p>` : ''}
+      </div>`;
+  });
+  html += `</div></div>`;
+
+  container.innerHTML = html;
+}
+
+function saveMatchResult(id) {
+  const hEl = document.getElementById('h_' + id);
+  const aEl = document.getElementById('a_' + id);
+  const hv = hEl.value.trim(), av = aEl.value.trim();
+  if (hv === '' || av === '') { showToast('Ingresá ambos resultados', 'error'); return; }
+  saveResult(id, hv, av);
+  showToast('Resultado guardado ✓');
+  renderAll();
+}
+
+function savePhaseMatchResult(id) {
+  const hEl = document.getElementById('h_' + id);
+  const aEl = document.getElementById('a_' + id);
+  const hv = hEl.value.trim(), av = aEl.value.trim();
+  if (hv === '' || av === '') { showToast('Ingresá ambos resultados', 'error'); return; }
+  savePhaseResult(id, hv, av);
+  // Update bracket advancement
+  updateBracketAdvancements(id, hv, av);
+  showToast('Resultado guardado ✓');
+  renderAll();
+}
+
+function updateBracketAdvancements(id, hGoals, aGoals) {
+  const phaseTeams = loadPhaseTeams();
+  const h = parseInt(hGoals), a = parseInt(aGoals);
+  const winnerTeam = h > a ? phaseTeams[id+'_home'] : (a > h ? phaseTeams[id+'_away'] : null);
+  const loserTeam = h > a ? phaseTeams[id+'_away'] : (a > h ? phaseTeams[id+'_home'] : null);
+
+  if (id === 'semi1' && winnerTeam) {
+    phaseTeams['final_home'] = winnerTeam;
+    if (loserTeam) phaseTeams['3rd_home'] = loserTeam;
+  }
+  if (id === 'semi2' && winnerTeam) {
+    phaseTeams['final_away'] = winnerTeam;
+    if (loserTeam) phaseTeams['3rd_away'] = loserTeam;
+  }
+  savePhaseTeams(phaseTeams);
+}
+
+// =============================================
+// RENDER STANDINGS
+// =============================================
+function renderStandings() {
+  const colorMap = { A: ['blue','zone-a'], B: ['amber','zone-b'], C: ['pink','zone-c'] };
+  const { winners, best2nd } = getQualified();
+  const winnerNames = winners.map(w => w ? w.name : null).filter(Boolean);
+
+  ['A','B','C'].forEach(z => {
+    const [color, zoneClass] = colorMap[z];
+    const standings = calcStandings(z);
+    const el = document.getElementById('table-zona-' + z.toLowerCase());
+
+    let html = `<div class="card rounded-xl overflow-hidden ${zoneClass}">
+      <div class="card-header px-4 py-3 flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full bg-${color}-400 inline-block"></span>
+        <h3 class="font-black text-white text-base">${ZONES[z].name}</h3>
+      </div>
+      <div class="overflow-x-auto">
+      <table class="w-full text-xs">
+        <thead>
+          <tr class="text-slate-400 border-b border-slate-700">
+            <th class="px-3 py-2 text-left font-semibold w-6">#</th>
+            <th class="px-3 py-2 text-left font-semibold">Equipo</th>
+            <th class="px-2 py-2 text-center font-semibold">PJ</th>
+            <th class="px-2 py-2 text-center font-semibold">PG</th>
+            <th class="px-2 py-2 text-center font-semibold">PE</th>
+            <th class="px-2 py-2 text-center font-semibold">PP</th>
+            <th class="px-2 py-2 text-center font-semibold">GF</th>
+            <th class="px-2 py-2 text-center font-semibold">GC</th>
+            <th class="px-2 py-2 text-center font-semibold">DG</th>
+            <th class="px-2 py-2 text-center font-semibold text-green-400">Pts</th>
+          </tr>
+        </thead>
+        <tbody>`;
+
+    standings.forEach((t, i) => {
+      const isWinner = winnerNames.includes(t.name) && i === 0;
+      const isBest2nd = best2nd && t.name === best2nd.name && ['A','B'].includes(z);
+      let rowClass = '';
+      if (isWinner) rowClass = 'qualified-1';
+      else if (isBest2nd) rowClass = 'qualified-2';
+
+      const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : '';
+
+      html += `<tr class="border-b border-slate-800 ${rowClass}">
+        <td class="px-3 py-2 text-slate-400">${medal || (i+1)}</td>
+        <td class="px-3 py-2 font-semibold text-white whitespace-nowrap">${t.name}</td>
+        <td class="px-2 py-2 text-center text-slate-300">${t.pj}</td>
+        <td class="px-2 py-2 text-center text-green-400">${t.pg}</td>
+        <td class="px-2 py-2 text-center text-yellow-400">${t.pe}</td>
+        <td class="px-2 py-2 text-center text-red-400">${t.pp}</td>
+        <td class="px-2 py-2 text-center text-slate-300">${t.gf}</td>
+        <td class="px-2 py-2 text-center text-slate-300">${t.gc}</td>
+        <td class="px-2 py-2 text-center ${t.dg>=0?'text-green-400':'text-red-400'}">${t.dg>0?'+':''}${t.dg}</td>
+        <td class="px-2 py-2 text-center font-black text-white">${t.pts}</td>
+      </tr>`;
+    });
+
+    html += `</tbody></table></div>
+      <div class="px-3 py-2 flex gap-3 text-xs text-slate-500">
+        <span><span class="inline-block w-2 h-2 rounded-sm bg-green-500/30 mr-1"></span>Clasifica</span>
+        ${['A','B'].includes(z) ? `<span><span class="inline-block w-2 h-2 rounded-sm bg-yellow-500/30 mr-1"></span>Mejor 2do</span>` : ''}
+      </div>
+    </div>`;
+    el.innerHTML = html;
+  });
+
+  // Qualified banner
+  const { winners: ws, best2nd: b2 } = getQualified();
+  const allQ = [
+    ws[0] ? { name: ws[0].name, label: '1° Zona A' } : null,
+    ws[1] ? { name: ws[1].name, label: '1° Zona B' } : null,
+    ws[2] ? { name: ws[2].name, label: '1° Zona C' } : null,
+    b2 ? { name: b2.name, label: 'Mejor 2° (A/B)' } : null,
+  ].filter(Boolean);
+
+  if (allQ.length > 0) {
+    const banner = document.getElementById('qualified-banner');
+    banner.classList.remove('hidden');
+    document.getElementById('qualified-list').innerHTML = allQ.map(q =>
+      `<div class="bg-green-900/30 border border-green-700/50 rounded-lg px-3 py-2">
+        <p class="text-green-400 font-bold text-sm">${q.name}</p>
+        <p class="text-slate-400 text-xs">${q.label}</p>
+      </div>`
+    ).join('');
+
+    // Auto-update phase teams
+    updatePhaseTeamsFromQualified(ws, b2);
+  }
+}
+
+function updatePhaseTeamsFromQualified(winners, best2nd) {
+  const existing = loadPhaseTeams();
+  // Only set if not already set (don't overwrite manual edits of semis)
+  // Semi1: 1°A vs Mejor2do, Semi2: 1°B vs 1°C
+  if (winners[0] && !existing['semi1_home']) existing['semi1_home'] = winners[0].name;
+  if (best2nd && !existing['semi1_away']) existing['semi1_away'] = best2nd.name;
+  if (winners[1] && !existing['semi2_home']) existing['semi2_home'] = winners[1].name;
+  if (winners[2] && !existing['semi2_away']) existing['semi2_away'] = winners[2].name;
+  savePhaseTeams(existing);
+}
+
+// =============================================
+// RENDER BRACKET
+// =============================================
+function renderBracket() {
+  const phaseTeams = loadPhaseTeams();
+  const phaseResults = loadPhaseResults();
+
+  function teamBox(id, slot, label) {
+    const name = phaseTeams[id+'_'+slot] || '?';
+    const r = phaseResults[id];
+    let won = false;
+    if (r && r.home !== '' && r.away !== '') {
+      const h = parseInt(r.home), a = parseInt(r.away);
+      if (slot === 'home' && h > a) won = true;
+      if (slot === 'away' && a > h) won = true;
+    }
+    return `<div class="bracket-box ${won ? 'winner' : ''} flex items-center gap-2">
+      <span class="w-2 h-2 rounded-full ${won ? 'bg-green-400' : 'bg-slate-600'} flex-shrink-0"></span>
+      <span class="${won ? 'text-green-300' : 'text-slate-200'} truncate">${name}</span>
+      ${r && r.home !== '' ? `<span class="ml-auto font-black text-white">${slot==='home'?r.home:r.away}</span>` : ''}
+    </div>`;
+  }
+
+  const finalR = phaseResults['final'];
+  const finalHome = phaseTeams['final_home'] || '?';
+  const finalAway = phaseTeams['final_away'] || '?';
+  let champion = null;
+  if (finalR && finalR.home !== '' && finalR.away !== '') {
+    champion = parseInt(finalR.home) > parseInt(finalR.away) ? finalHome : (parseInt(finalR.away) > parseInt(finalR.home) ? finalAway : null);
+  }
+
+  const html = `
+  <div class="flex flex-col gap-8">
+    ${champion ? `
+    <div class="card rounded-xl p-6 text-center border-yellow-500 border-2 bg-yellow-900/20">
+      <p class="text-4xl mb-2">🏆</p>
+      <p class="text-xs text-yellow-400 font-semibold uppercase tracking-widest mb-1">Campeón del Torneo</p>
+      <p class="text-2xl font-black text-yellow-300">${champion}</p>
+    </div>` : ''}
+
+    <div class="flex flex-col md:flex-row gap-6 items-stretch justify-center">
+      <!-- SEMIS -->
+      <div class="flex flex-col gap-4 flex-1 max-w-xs">
+        <p class="phase-label text-center">⚡ Semifinales</p>
+        <div class="card rounded-xl p-4 space-y-2">
+          <p class="text-xs text-yellow-400 font-bold mb-1">Semifinal 1</p>
+          ${teamBox('semi1','home','home')}
+          <div class="border-t border-slate-700 my-1"></div>
+          ${teamBox('semi1','away','away')}
+        </div>
+        <div class="card rounded-xl p-4 space-y-2">
+          <p class="text-xs text-yellow-400 font-bold mb-1">Semifinal 2</p>
+          ${teamBox('semi2','home','home')}
+          <div class="border-t border-slate-700 my-1"></div>
+          ${teamBox('semi2','away','away')}
+        </div>
+      </div>
+
+      <!-- ARROW -->
+      <div class="hidden md:flex flex-col justify-center items-center text-slate-600">
+        <div class="flex flex-col items-center gap-1">
+          <span class="text-slate-500">→</span>
+        </div>
+      </div>
+
+      <!-- FINAL -->
+      <div class="flex flex-col gap-4 flex-1 max-w-xs">
+        <p class="phase-label text-center">🏆 Gran Final</p>
+        <div class="card rounded-xl p-4 space-y-2 border-yellow-500/50 border">
+          <p class="text-xs text-yellow-400 font-bold mb-1">Gran Final</p>
+          ${teamBox('final','home','home')}
+          <div class="border-t border-slate-700 my-1"></div>
+          ${teamBox('final','away','away')}
+        </div>
+
+        <p class="phase-label text-center mt-2">🥉 3er Puesto</p>
+        <div class="card rounded-xl p-4 space-y-2">
+          <p class="text-xs text-slate-400 font-bold mb-1">3er Puesto</p>
+          ${teamBox('3rd','home','home')}
+          <div class="border-t border-slate-700 my-1"></div>
+          ${teamBox('3rd','away','away')}
+        </div>
+      </div>
+    </div>
+
+    <!-- Classification notes -->
+    <div class="card rounded-xl p-4">
+      <h4 class="text-sm font-bold text-slate-300 mb-3">📋 Formato de Clasificación</h4>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs text-slate-400">
+        <div class="flex items-start gap-2"><span class="text-blue-400 flex-shrink-0">•</span><span><span class="text-white font-semibold">Semi 1:</span> 1° Zona A vs Mejor 2° (Zona A/B)</span></div>
+        <div class="flex items-start gap-2"><span class="text-amber-400 flex-shrink-0">•</span><span><span class="text-white font-semibold">Semi 2:</span> 1° Zona B vs 1° Zona C</span></div>
+        <div class="flex items-start gap-2"><span class="text-green-400 flex-shrink-0">•</span><span>Victoria: 3 pts · Empate: 1 pt · Derrota: 0 pts</span></div>
+        <div class="flex items-start gap-2"><span class="text-yellow-400 flex-shrink-0">•</span><span>Desempate: DG → GF</span></div>
+      </div>
+    </div>
+  </div>`;
+
+  document.getElementById('bracket-container').innerHTML = html;
+}
+
+// =============================================
+// TAB NAVIGATION
+// =============================================
+function showTab(name) {
+  document.querySelectorAll('.tab-section').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  event.currentTarget.classList.add('active');
+  if (name === 'cronograma') renderSchedule();
+  if (name === 'posiciones') renderStandings();
+  if (name === 'fases') renderBracket();
+}
+
+// =============================================
+// TOAST
+// =============================================
+function showToast(msg, type = 'success') {
+  const existing = document.getElementById('toast');
+  if (existing) existing.remove();
+  const t = document.createElement('div');
+  t.id = 'toast';
+  t.className = `fixed bottom-6 right-4 left-4 md:left-auto md:right-6 md:w-72 z-50 px-4 py-3 rounded-xl text-sm font-semibold shadow-xl transition-all ${type === 'success' ? 'bg-green-600 text-white' : 'bg-red-600 text-white'}`;
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 2500);
+}
+
+// =============================================
+// CLOCK
+// =============================================
+function updateClock() {
+  const now = new Date();
+  document.getElementById('clock').textContent = now.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+// =============================================
+// RENDER ALL
+// =============================================
+function renderAll() {
+  renderSchedule();
+  renderStandings();
+  renderBracket();
+  // Re-show current tab
+  const activeTab = document.querySelector('.tab-section.active');
+  if (activeTab) {
+    const id = activeTab.id.replace('tab-', '');
+    document.querySelectorAll('.tab-section').forEach(s => s.classList.remove('active'));
+    document.getElementById('tab-' + id).classList.add('active');
+  }
+}
+
+// =============================================
+// INIT
+// =============================================
+window.addEventListener('DOMContentLoaded', () => {
+  updateClock();
+  setInterval(updateClock, 1000);
+  renderSchedule();
+  renderStandings();
+  renderBracket();
+});
+</script>
+</body>
+</html>
